@@ -54,10 +54,33 @@ test('unsent queue never holds a parent and its child together', () => {
   assert.deepEqual(L.queue({ 'v/m0/r0/j1': 'p1', x: 1 }, { v: null }), { x: 1, v: null });
   assert.deepEqual(L.queue({ br: { size: 8 } }, { 'br/slots/s0': 'p1' }), { br: { size: 8, slots: { s0: 'p1' } } });
 });
-test('seeding pairs 1 with last and keeps 1 and 2 in opposite halves', () => {
-  const o = L.seedOrder(16); assert.deepEqual([...o].sort((a, b) => a - b), Array.from({ length: 16 }, (_, i) => i + 1));
-  for (let i = 0; i < 16; i += 2) assert.equal(o[i] + o[i + 1], 17);
-  assert.ok(o.indexOf(1) < 8 && o.indexOf(2) >= 8);
+test('random draw uses everyone once and never leaves a match empty when it can be avoided', () => {
+  for (const [n, size] of [[16, 16], [8, 8], [9, 16], [5, 8], [2, 8]]) for (let t = 0; t < 50; t++) {
+    const ids = Array.from({ length: n }, (_, i) => 'p' + i), s = L.draw(ids, size);
+    assert.deepEqual(Object.values(s).sort(), ids.sort()); assert.ok(Object.keys(s).every(k => +k.slice(1) < size));
+    const filled = new Set(Object.keys(s).map(k => +k.slice(1) >> 1)); assert.equal(filled.size, Math.min(n, size / 2));
+  }
+  const first = new Set(Array.from({ length: 300 }, () => L.draw(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'], 8).s0)); assert.equal(first.size, 8);
+});
+for (const size of [8, 16]) test(`layout of ${size}: no overlaps, semi-finals are left against right`, () => {
+  const { W, H, BH, boxes } = L.layout(size); assert.equal(boxes.length, 2 * size - 2);
+  for (const a of boxes) { assert.ok(a.x >= 0 && a.x + a.w <= W && a.y >= BH / 2 && a.y <= H - BH / 2);
+    for (const b of boxes) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || Math.abs(a.y - b.y) >= BH, JSON.stringify([a, b])); }
+  const semi = boxes.filter(b => b.r === Math.log2(size) - 2).sort((a, b) => a.k - b.k); assert.deepEqual(semi.map(b => b.right), [false, true, false, true]);
+  assert.ok(semi[0].y === semi[1].y && semi[2].y === semi[3].y && semi[0].y < semi[2].y);
+  for (const b of boxes.filter(b => b.r < Math.log2(size) - 2)) assert.equal(boxes.find(x => x.r === b.r + 1 && x.k === b.k >> 1).right, b.right);
+});
+test('audience data holds no scores, judges or unpublished draws', () => {
+  const c1 = { ...mk(2, [[5, 5], [4, 4], [1, 1]]), name: 'U18', qual: { q00: 'p1', q01: 'p2' }, br: { size: 8, slots: { s0: 'p1' } } }; delete c1.cfg;
+  const room = { cfg: { name: 'E', judges: { j1: 'Secret' } }, view: 'VIEWID', c: { c1, c2: { name: 'All', p: { p1: { no: 1, name: 'Hidden' } } } } };
+  let v = L.publicView(room); assert.equal(v.c.c1.br, undefined); assert.deepEqual(Object.keys(v.c.c1.p), ['p1', 'p2']); assert.deepEqual(v.c.c2, { name: 'All' });
+  assert.ok(!/Secret|VIEWID|Hidden|"s"/.test(JSON.stringify(v)));
+  room.c.c1.br.on = true; v = L.publicView(room); assert.equal(v.c.c1.br.slots.s0, 'p1');
+});
+test('an event from before categories moves into the first category', () => {
+  let room = { cfg: { name: 'E', size: 16, judges: { j1: 'A' } }, p: { p1: { no: 1, name: 'X' } }, s: { j1: { p1: 5 } }, br: { size: 8, slots: {} } };
+  for (const [k, v] of Object.entries(L.migrate(room))) room = L.setPath(room, k, v);
+  assert.equal(room.p, undefined); assert.equal(room.c.c1.s.j1.p1, 5); assert.equal(room.c.c1.size, 16); assert.equal(room.c.c1.br.on, true);
 });
 test('anything that is not a number is treated as a missing score', () => {
   const room = mk(1, [[5]]); room.s.j1.p1 = '<img>'; const r = L.ranking(room)[0]; assert.equal(r.missing, 1); assert.equal(r.scores[0], undefined); assert.equal(r.total, 0);

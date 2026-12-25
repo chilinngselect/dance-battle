@@ -98,13 +98,58 @@
     return out;
   }
 
-  // 1 v 16, 8 v 9 ...: the top two can only meet in the final.
-  function seedOrder(size) {
-    let o = [1];
-    while (o.length < size) { const sum = o.length * 2 + 1; o = o.flatMap(x => [x, sum - x]); }
-    return o;
+  // Random draw. Every match gets one contestant before any match gets two, so empty slots are spread out.
+  function draw(ids, size, rnd = Math.random) {
+    const mix = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)); [a[i], a[k]] = [a[k], a[i]]; } return a; };
+    const half = size / 2, first = Array.from({ length: half }, (_, i) => i), seats = [...mix(first), ...mix(first).map(i => i + half)], slots = {};
+    mix(ids).slice(0, size).forEach((id, n) => { const seat = seats[n]; slots['s' + (seat < half ? 2 * seat : 2 * (seat - half) + 1)] = id; });
+    return slots;
   }
 
-  const api = { seedOrder, judges, players, ranking, cut, bracket, undoPaths, parsePlayers, setPath, queue, roundName };
+  // Where every box sits, in units the page scales. Quarters go top left, top right, bottom left, bottom right,
+  // so both semi-finals are left against right and the two winners meet in the middle.
+  function layout(size) {
+    const BW = 112, BH = 50, GX = 22, CW = 156, T = 6, QG = 24, pitch = size === 16 ? 60 : 88;
+    const n = Math.log2(size) - 1, rows = size / 2, W = 2 * n * (BW + GX) + CW, H = 2 * T + BH + (rows - 1) * pitch + QG;
+    const leaf = j => T + BH / 2 + j * pitch + (j >= rows / 2 ? QG : 0), boxes = [];
+    for (let r = 0; r < n; r++) {
+      const quarter = size / 2 ** r / 4;
+      for (let k = 0; k < quarter * 4; k++) {
+        const q = Math.floor(k / quarter), right = q % 2 === 1, from = (q >> 1) * rows / 2 + (k % quarter) * 2 ** r;
+        boxes.push({ r, k, right, x: right ? W - BW - r * (BW + GX) : r * (BW + GX), y: (leaf(from) + leaf(from + 2 ** r - 1)) / 2, w: BW });
+      }
+    }
+    for (const k of [0, 1]) boxes.push({ r: n, k, x: (W - CW) / 2, y: k ? H - T - BH / 2 : T + BH / 2, w: CW });
+    const at = (r, k) => boxes.find(b => b.r === r && b.k === k);
+    const lines = boxes.map(b => {
+      if (b.r === n) return { r: b.r, k: b.k, d: b.k ? `M${W / 2} ${b.y - BH / 2}V${H / 2 + 20}` : `M${W / 2} ${b.y + BH / 2}V${H / 2 + 20}` };
+      const to = at(b.r + 1, b.k >> 1), x0 = b.right ? b.x : b.x + b.w, x1 = b.right ? to.x + to.w : to.x;
+      return { r: b.r, k: b.k, d: `M${x0} ${b.y}H${(x0 + x1) / 2}V${to.y}H${x1}` };
+    });
+    return { W, H, BH, CW, boxes, lines };
+  }
+
+  // What the audience link gets: names and results only, never scores, judges or links.
+  function publicView(room) {
+    const c = {};
+    for (const [id, x] of Object.entries(room.c || {})) {
+      const q = Object.values(x.qual || {}), o = c[id] = { name: x.name || '' };
+      if (!q.length) continue;
+      o.p = Object.fromEntries(q.filter(i => x.p?.[i]).map(i => [i, { no: x.p[i].no, name: x.p[i].name }]));
+      if (x.br?.on) { o.br = { size: x.br.size, on: true, slots: x.br.slots || {} }; if (x.w) o.w = x.w; }
+    }
+    return { cfg: { name: room.cfg?.name || '' }, c };
+  }
+
+  // Events made before categories existed kept everything at the top level.
+  function migrate(room) {
+    const c = { name: '' };
+    for (const k of ['p', 's', 'qual', 'w', 'demo']) if (room[k]) c[k] = room[k];
+    if (room.cfg.size) c.size = room.cfg.size;
+    if (room.br) c.br = { ...room.br, on: true };
+    return { 'c/c1': c, p: null, s: null, qual: null, br: null, w: null, demo: null };
+  }
+
+  const api = { draw, layout, publicView, migrate, num, judges, players, ranking, cut, bracket, undoPaths, parsePlayers, setPath, queue, roundName };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

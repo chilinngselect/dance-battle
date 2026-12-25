@@ -2,8 +2,10 @@
 
 Live scoring for dance competitions in Hong Kong and Taiwan, from 海選 to 冠軍. The interface is in Traditional Chinese.
 
-- **Organiser (one phone):** creates the event, sends each judge a link, sees the live ranking, confirms the top 8 or top 16, arranges the bracket and taps the winner of each match.
-- **Judges (any number, one phone each):** open their link and enter prelim scores. After that they see the bracket update live.
+- **Categories:** one event can hold several, such as 18歲以下, Dancehall Battle and All Style Battle. Each has its own contestants, prelims and bracket, and the organiser chooses which judges score it.
+- **Organiser (one phone):** creates the event, sends each judge a link, sees the live ranking and confirms the top 8 or top 16. The bracket is drawn at random, can be rearranged by tapping two names, and is then made public. The organiser taps the winner of each match.
+- **Judges (any number, one phone each):** open their one link, pick a category and enter prelim scores. After that they see the bracket.
+- **Audience:** one shareable link showing the qualifiers and the bracket. It refreshes about every 10 seconds, cannot change anything and never contains scores.
 - **Ties:** a tie on the cut line is flagged for the organiser to settle.
 - **Weak signal:** scores are kept on the phone and sent again when the connection returns.
 
@@ -14,7 +16,7 @@ Live scoring for dance competitions in Hong Kong and Taiwan, from 海選 to 冠�
 
 The database address is in `config.js`. To run your own copy, put your own address there. If it is empty, the organiser pastes one when creating an event.
 
-Anyone holding an event's link can read and change that event, so only send a judge their own link.
+Anyone holding an organiser or judge link can read and change that event, so only send a judge their own link. The audience link is safe to share: it opens a separate copy (`views`) that only the organiser's phone can update.
 
 ## Files
 

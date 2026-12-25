@@ -1,1 +1,39 @@
-{"rules":{"rooms":{"$room":{".read":"$room.length >= 20",".write":"$room.length >= 20","s":{"$j":{"$p":{".validate":"newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"}}}}}}}
+{
+  "rules": {
+    "rooms": {
+      "$r": {
+        ".read": "$r.length >= 20",
+        ".write": "$r.length >= 20",
+        "c": {
+          "$c": {
+            "s": {
+              "$j": {
+                "$p": {
+                  ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "views": {
+      "$v": {
+        ".read": "$v.length >= 20",
+        ".write": "newData.parent().parent().child('proof/' + $v + '/' + newData.parent().parent().child('own/' + $v).val()).val() === now"
+      }
+    },
+    "own": {
+      "$v": {
+        ".write": "newData.isString() && newData.val().length >= 20 && (!data.exists() || data.val() === newData.val())"
+      }
+    },
+    "proof": {
+      "$v": {
+        "$r": {
+          ".write": "newData.val() === now && newData.parent().parent().parent().child('own/' + $v).val() === $r"
+        }
+      }
+    }
+  }
+}

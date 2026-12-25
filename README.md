@@ -2,7 +2,7 @@
 
 Live scoring for dance competitions in Hong Kong and Taiwan, from 海選 to 冠軍. The interface is in Traditional Chinese.
 
-- **Categories:** one event can hold several, such as 18歲以下, Dancehall Battle and All Style Battle. Each has its own contestants, prelims and bracket, and the organiser chooses which judges score it.
+- **Categories:** one event can hold several, such as 18歲以下, Dancehall Battle and All Style Battle. Each has its own contestants, prelims and bracket, and its own judges. A judge named in two categories is one person with one link.
 - **Organiser (one phone):** creates the event, sends each judge a link, sees the live ranking and confirms the top 8 or top 16. The bracket is drawn at random, can be rearranged by tapping two names, and is then made public. The organiser taps the winner of each match.
 - **Judges (any number, one phone each):** open their one link, pick a category and enter prelim scores. After that they see the bracket.
 - **Audience:** one shareable link showing the qualifiers and the bracket. It refreshes about every 10 seconds, cannot change anything and never contains scores.

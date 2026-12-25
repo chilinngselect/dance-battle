@@ -43,6 +43,7 @@ function connect() {
     if (e.type === 'put' && path === '/' && data === null) base = null;
     live = loaded = true; beat = Date.now(); merge(); keep(); draw(); flush();
     if (at.me === 'h' && room.cfg && !room.c) write(L.migrate(room));
+    if (at.me === 'h' && room.c && !room.cfg.per) write(Object.fromEntries([['cfg/per', true], ...cats().flatMap(c => Object.keys(c.cfg.judges).map(j => [`c/${c.id}/on/${j}`, true]))]));
     publish();
   };
   mine.addEventListener('put', on); mine.addEventListener('patch', on);
@@ -126,11 +127,13 @@ const risky = (act, text, arg = '', cls = '') => { const on = ui.arm === act + a
 // Shared data is only trusted after checking: anyone holding a link could write to it.
 const maxOf = () => room.cfg.max === 100 ? 100 : 10;
 const catName = c => c.name || '對戰';
+// Each category lists its own judges in "on". Events from before that let every judge in unless switched off.
+const judgesIn = (c, j) => room.cfg.per ? c.on?.[j] === true : !c.off?.[j];
 // One category, shaped so the rules in logic.js can work on it.
 function cats() {
   return Object.entries(room.c || {}).map(([id, c]) => {
     const n = Object.keys(c.p || {}).length;
-    return { ...c, id, size: c.size === 16 || c.size === 8 ? c.size : n >= 32 ? 16 : 8, cfg: { judges: Object.fromEntries(Object.entries(room.cfg.judges || {}).filter(([j]) => !c.off?.[j])) } };
+    return { ...c, id, size: c.size === 16 || c.size === 8 ? c.size : n >= 32 ? 16 : 8, cfg: { judges: Object.fromEntries(Object.entries(room.cfg.judges || {}).filter(([j]) => judgesIn(c, j))) } };
   }).sort((a, b) => L.num(a.id) - L.num(b.id));
 }
 const myCats = () => cats().filter(c => !/^j/.test(at.me) || c.cfg.judges[at.me]);
@@ -161,6 +164,7 @@ const dbHelp = `<details><summary>怎樣拿到這條網址(免費，只做一次
 <li>左邊選Databases &amp; Storage，再選Realtime Database，按Create database。地區選新加坡，再選Locked mode。</li>
 <li>打開Rules分頁，全部換成下面這段，按Publish。<textarea readonly id="rules" rows="4">${esc(RULES)}</textarea></li>
 <li>回到Data分頁，複製最上面的https網址，貼到上面那一格。</li></ol></details>`;
+const rows = () => Math.min(20, Math.max(1, +ui.draft.n || 1));
 function create() {
   const old = store.get('mine', []).filter(o => okHost(o.hash.slice(1).split('/')[0] || backend()));
   const f = (id, label, hint, tagName = 'input', ph = '') => `<label for="${id}">${label}<small>${hint}</small></label>` +
@@ -169,8 +173,9 @@ function create() {
     ${old.length ? `<h2>繼續之前的比賽</h2>${old.map(o => btn('goto', esc(o.name), 'wide', o.hash)).join('')}<h2>建立新比賽</h2>` : ''}
     ${f('name', '活動名稱', '會顯示在對戰表中間')}
     ${backend() ? '' : f('db', '後端網址(Firebase)', '主辦和所有評審的手機靠它連在一起，填一次就會記住') + dbHelp}
-    ${f('cs', '項目', '每行一個。只有一個項目可以不填', 'textarea', '18歲以下&#10;Dancehall Battle&#10;All Style Battle')}
-    ${f('js', '評審', '每行一位，每位會有自己的連結', 'textarea', '評審A&#10;評審B&#10;評審C')}
+    ${Array.from({ length: rows() }, (_, i) => `<h2>項目${i + 1}</h2>` + f('cn' + (i + 1), '項目名稱', rows() > 1 ? '' : '只有一個項目可以不填', 'input', ['18歲以下', 'Dancehall Battle', 'All Style Battle'][i] || '') +
+      f('cj' + (i + 1), '這個項目的評審', i ? '每行一位。跟別的項目填同一個名字，就是同一位評審' : '每行一位，每位會有自己的連結', 'textarea', '評審A&#10;評審B&#10;評審C')).join('')}
+    <p></p>${btn('row', '再加一個項目')}
     <label>滿分</label><div class="seg">${[10, 100].map(x => btn('max', x + '分', '', x, `aria-pressed="${(ui.max || 10) === x}"`)).join('')}</div>
     ${ui.err ? `<p class="warn" role="alert">${esc(ui.err)}</p>` : ''}<p></p>
     ${btn('create', ui.busy ? '建立中…' : '建立比賽', 'go', '', ui.busy ? 'disabled' : '')}</div>`;
@@ -187,21 +192,21 @@ function qr(text) { const q = qrcode(0, 'M'); q.addData(text); q.make(); return 
 const renameRow = (id, name) => `<div class="row"><span class="f"><input id="rn" value="${esc(name)}" aria-label="新名字" autocomplete="off"></span>${btn('rename', '儲存', '', id)}${btn('ren', '取消', '', '')}</div>`;
 // How many contestants each judge has scored in one category.
 const progress = c => { const rows = L.ranking(c); return L.judges(c).map((j, i) => ({ ...j, done: rows.filter(r => r.scores[i] !== undefined).length, all: rows.length })); };
-const linkRow = (id, name, note, extra) => `<div class="judge"><div class="row"><span class="f">${name}<small>${note}</small></span>${btn('copy', ui.copied === id ? '已複製' : '複製連結', 'main', id)}${btn('qr', 'QR', '', id)}</div>
-  <div class="more"><a href="${esc(link(id))}" target="_blank" rel="noopener">打開看看</a>${extra}</div></div>` + (ui.qr === id ? qr(link(id)) : '');
+const linkRow = (id, name, note, extra, where = '') => `<div class="judge"><div class="row"><span class="f">${name}<small>${note}</small></span>${btn('copy', ui.copied === id ? '已複製' : '複製連結', 'main', id)}${btn('qr', 'QR', '', where + id)}</div>
+  <div class="more"><a href="${esc(link(id))}" target="_blank" rel="noopener">打開看看</a>${extra}</div></div>` + (ui.qr === where + id ? qr(link(id)) : '');
 function hostSetup() {
-  const all = cats(), js = L.judges(room), prog = all.map(progress), anyLocked = all.some(c => c.qual);
-  return `<h2>評審連結</h2><p class="dim">每人一條，不可共用。所有項目都用同一條。</p>` +
-    js.map(j => ui.ren === j.id ? renameRow(j.id, j.name) : linkRow(j.id, esc(j.name), `已評${prog.flat().filter(x => x.id === j.id).reduce((n, x) => n + x.done, 0)}/${prog.flat().filter(x => x.id === j.id).reduce((n, x) => n + x.all, 0)}`, btn('ren', '改名', 'txt', j.id) + (anyLocked ? '' : risky('delJudge', '刪除', j.id, 'txt')))).join('') +
-    `<label for="nj">加評審</label><div class="add"><input id="nj" data-draft autocomplete="off">${btn('addJudge', '加入')}</div>` +
+  const all = cats();
+  return all.map(c => {
+    const box = 'nj-' + c.id;
+    return (ui.ren === c.id ? '<h2>項目名稱</h2>' + renameRow(c.id, c.name || '') : `<h2>${esc(catName(c))}</h2><div class="more"><span>${Object.keys(c.p || {}).length}位選手</span>${btn('ren', '改名', 'txt', c.id)}${all.length > 1 ? risky('delCat', '刪除項目', c.id, 'txt') : ''}</div>`) +
+      progress(c).map(j => ui.ren === c.id + j.id ? renameRow(j.id, j.name) : linkRow(j.id, esc(j.name), `已評${j.done}/${j.all}`, btn('ren', '改名', 'txt', c.id + j.id) + (c.qual ? '' : risky('delJudge', '刪除', c.id + '/' + j.id, 'txt')), c.id)).join('') +
+      (c.qual ? `<p class="dim">${c.size}強已確定，評審已鎖定。</p>` : `<label for="${box}">加評審</label><div class="add"><input id="${box}" data-draft autocomplete="off">${btn('addJudge', '加入', '', c.id)}</div>`);
+  }).join('') + `<p class="dim">評審連結每人一條，不可共用。跟別的項目填同一個名字，就是同一位評審，共用一條連結。</p>` +
+    (ui.copyText ? `<p>無法自動複製，請長按選取：</p><textarea readonly>${esc(ui.copyText)}</textarea>` : '') +
+    `<h2>加項目</h2><div class="add"><input id="nc" data-draft autocomplete="off" aria-label="項目名稱">${btn('addCat', '加入')}</div>` +
     `<h2>觀眾連結</h2>` + (pub.err === 'rules' ? `<p class="warn">觀眾連結還未開通，要更新一次Firebase規則：打開Rules分頁，全部換成下面這段，按Publish。這裡會自動恢復。</p><textarea readonly id="rules" rows="4">${esc(RULES)}</textarea>` :
       room.view ? linkRow('v', '給觀眾和選手', '只看到晉級名單和對戰表，不能修改', '') + '<p class="dim">可以公開分享，也可以投影到大螢幕。</p>' : '<p>準備中…</p>') +
-    (ui.copyText ? `<p>無法自動複製，請長按選取：</p><textarea readonly>${esc(ui.copyText)}</textarea>` : '') +
-    `<h2>項目</h2><p class="dim">預設每位評審評所有項目。按名字可以取消，再按就加回。</p>` +
-    all.map(c => `<div class="judge">${ui.ren === c.id ? renameRow(c.id, c.name || '') : `<div class="row"><span class="f">${esc(catName(c))}<small>${c.qual ? `${c.size}強已確定，評審已鎖定` : Object.keys(c.p || {}).length + '位選手'}</small></span>${btn('ren', '改名', '', c.id)}${all.length > 1 ? risky('delCat', '刪除', c.id) : ''}</div>`}
-      <div class="chips">${js.map(j => btn('off', esc(j.name), c.off?.[j.id] ? '' : 'on', c.id + '/' + j.id, `aria-pressed="${!c.off?.[j.id]}" ${c.qual ? 'disabled' : ''}`)).join('')}</div></div>`).join('') +
-    `<label for="nc">加項目</label><div class="add"><input id="nc" data-draft autocomplete="off">${btn('addCat', '加入')}</div>
-    <h2>主辦連結</h2><p class="dim">存一條給自己，換手機也能接手。不要傳給別人。</p>${btn('copy', ui.copied === 'h' ? '已複製' : '複製主辦連結', '', 'h')}`;
+    `<h2>主辦連結</h2><p class="dim">存一條給自己，換手機也能接手。不要傳給別人。</p>${btn('copy', ui.copied === 'h' ? '已複製' : '複製主辦連結', '', 'h')}`;
 }
 function hostPeople() {
   const c = C(), ps = L.players(c), locked = !!c.qual, box = 'np-' + c.id;
@@ -216,7 +221,7 @@ function hostRank() {
   const k = C(), rows = L.ranking(k), js = progress(k), size = k.size, c = L.cut(rows, size), miss = js.filter(j => j.done < j.all), locked = !!k.qual;
   let out = `<div class="seg">${[8, 16].map(x => btn('size', x + '強', '', x, `aria-pressed="${size === x}" ${locked ? 'disabled' : ''}`)).join('')}</div>`;
   if (locked) out += '<p><b>晉級名單已確定。</b></p>';
-  else if (!js.length || rows.length < 2) out += '<p class="warn">至少要有1位評審和2位選手，請先到「設定」和「選手」加入。</p>';
+  else if (!js.length || rows.length < 2) out += '<p class="warn">至少要有1位評審和2位選手，請先到「設定」加評審，到「選手」加選手。</p>';
   else if (miss.length) out += (rows.length <= size ? `<p>只有${rows.length}位選手，可以不用海選。</p>${risky('direct', '全部直接晉級，抽對戰表')}` : '') + `<p><b>評審進度：</b>${js.map(j => `${esc(j.name)} ${j.done}/${j.all}`).join('、')}</p><p class="dim">全部評完就可以確定名單。有選手缺席的話，到「選手」刪除那個名字，就不用等。</p>`;
   else {
     if (rows.length <= size) out += `<p>只有${rows.length}位選手，全部晉級，空位當輪空。</p>`;
@@ -281,7 +286,7 @@ function resultText() {
 
 /* ---------- judge ---------- */
 function judge() {
-  const c = C(), head = `<div class="bar">${top_('評審：' + room.cfg.judges[at.me])}${catBar(x => { const me = progress(x).find(j => j.id === at.me); return x.qual ? '' : `<small>${me.done}/${me.all}</small>`; })}</div>`;
+  const c = C(), head = `<div class="bar">${top_('評審：' + room.cfg.judges[at.me] + (myCats().length === 1 && c.name ? '，' + c.name : ''))}${catBar(x => { const me = progress(x).find(j => j.id === at.me); return x.qual ? '' : `<small>${me.done}/${me.all}</small>`; })}</div>`;
   if (!c.id) return head + '<div class="pad"><h1>準備中</h1><p>主辦還沒有安排你評分的項目。</p></div>';
   if (c.qual) return head + `<div class="pad">${watch(c)}</div>`;
   const ps = L.players(c), mine = Object.fromEntries(Object.entries(c.s?.[at.me] || {}).filter(e => typeof e[1] === 'number')), done = ps.filter(p => mine[p.id] !== undefined).length, max = maxOf();
@@ -309,14 +314,19 @@ function newId24() {
 }
 const act = {
   goto(h) { location.hash = h; }, home() { location.hash = ''; },
-  max(x) { ui.max = +x; },
+  max(x) { ui.max = +x; }, row() { ui.draft.n = rows() + 1; store.set('draft', ui.draft); },
   async create() {
     if (ui.busy) return;
-    const h = backend() || toHost(val('db')), names = val('js').split(/\r?\n/).map(x => x.trim().slice(0, 30)).filter(Boolean);
-    const list = val('cs').split(/\r?\n/).map(x => x.trim().slice(0, 40)).filter(Boolean), name = val('name').slice(0, 60);
-    ui.err = !name ? '請填活動名稱。' : !h ? '請先填後端網址。未有的話，按「怎樣拿到這條網址」。' : !okHost(h) ? '後端網址不對，應該以firebasedatabase.app或firebaseio.com結尾。' : !names.length ? '至少填1位評審。' : '';
+    const h = backend() || toHost(val('db')), name = val('name').slice(0, 60), judges = {}, c = {}, lines = id => val(id).split(/\r?\n/).map(x => x.trim().slice(0, 30)).filter(Boolean);
+    const list = Array.from({ length: rows() }, (_, i) => ({ name: val('cn' + (i + 1)).slice(0, 40), js: lines('cj' + (i + 1)) })).filter(x => x.name || x.js.length);
+    const unnamed = list.length > 1 && list.some(x => !x.name), empty = list.find(x => !x.js.length);
+    ui.err = !name ? '請填活動名稱。' : !h ? '請先填後端網址。未有的話，按「怎樣拿到這條網址」。' : !okHost(h) ? '後端網址不對，應該以firebasedatabase.app或firebaseio.com結尾。' : !list.length ? '至少填1位評審。' : unnamed ? '有項目還未填名稱。' : empty ? `「${empty.name}」至少填1位評審。` : '';
     if (ui.err) return;
-    const r = newId24(), c = Object.fromEntries((list.length ? list : ['']).map((n, i) => ['c' + (i + 1), { name: n }])), cfg = { name, max: ui.max || 10, judges: Object.fromEntries(names.map((n, i) => ['j' + (i + 1), n])) };
+    list.forEach((x, i) => {
+      const on = {}; x.js.forEach(n => { const id = Object.keys(judges).find(k => judges[k] === n) || 'j' + (Object.keys(judges).length + 1); judges[id] = n; on[id] = true; });
+      c['c' + (i + 1)] = { name: x.name, on };
+    });
+    const r = newId24(), cfg = { name, max: ui.max || 10, per: true, judges };
     ui.busy = true; draw(true);
     try {
       await send(h, 'rooms/' + r, { cfg, c, view: newId24() });
@@ -346,16 +356,21 @@ const act = {
     if (k === 'c' && room.c[id]) write({ [`c/${id}/name`]: n });
     if (k === 'p' && C().p?.[id]) cw({ [`p/${id}/name`]: n });
   },
-  // A new judge does not reopen categories whose list is already final.
-  addJudge() {
-    const n = val('nj').slice(0, 30); if (!n) return; ui.draft.nj = '';
-    const all = cats(), id = 'j' + newId([...Object.keys(room.cfg.judges || {}), ...all.flatMap(c => [...Object.keys(c.s || {}), ...Object.keys(c.off || {})])]), up = { ['cfg/judges/' + id]: n };
-    all.filter(c => c.qual).forEach(c => { up[`c/${c.id}/off/${id}`] = true; }); write(up);
+  // The same name in two categories is one judge with one link.
+  addJudge(cid) {
+    const box = 'nj-' + cid, n = val(box).slice(0, 30), all = cats(), c = all.find(x => x.id === cid); if (!n || !c || c.qual) return; ui.draft[box] = '';
+    const same = L.judges(room).find(j => j.name === n), id = same?.id || 'j' + newId([...Object.keys(room.cfg.judges || {}), ...all.flatMap(x => Object.keys(x.s || {}))]);
+    write({ ['cfg/judges/' + id]: n, [`c/${cid}/on/${id}`]: true });
   },
-  delJudge(id) { if (!cats().some(c => c.qual)) write({ ['cfg/judges/' + id]: null }); },
-  off(x) { const [c, j] = x.split('/'); if (!room.c[c].qual) write({ [`c/${c}/off/${j}`]: room.c[c].off?.[j] ? null : true }); },
+  delJudge(x) {
+    const [cid, id] = x.split('/'); if (room.c[cid].qual) return; const up = { [`c/${cid}/on/${id}`]: null };
+    if (!cats().some(c => c.id !== cid && c.cfg.judges[id])) up['cfg/judges/' + id] = null; write(up);
+  },
   addCat() { const n = val('nc').slice(0, 40); if (!n) return; ui.draft.nc = ''; write({ [`c/c${newId(Object.keys(room.c))}`]: { name: n } }); },
-  delCat(id) { if (cats().length > 1) write({ ['c/' + id]: null }); },
+  delCat(id) {
+    const rest = cats().filter(c => c.id !== id); if (!rest.length) return; const up = { ['c/' + id]: null };
+    L.judges(room).forEach(j => { if (!rest.some(c => c.cfg.judges[j.id])) up['cfg/judges/' + j.id] = null; }); write(up);
+  },
   addPlayers() {
     const c = C(), box = 'np-' + c.id; if (c.qual) return;
     const { players, clash } = L.parsePlayers(val(box), L.players(c));

@@ -64,7 +64,7 @@ header button{flex:none;font-size:14px;padding:6px 12px}.wide{display:block;widt
 .more{display:flex;gap:18px;align-items:center;font-size:14px}.more a,.txt{color:var(--dim);text-decoration:underline;min-height:44px;display:inline-flex;align-items:center}.txt{background:none;padding:0;font-weight:400}.txt.arm{color:#fff;padding:0 10px}
 .add{display:flex;gap:8px}.add button{flex:none}
 .cats{display:flex;gap:8px;overflow-x:auto;padding:0 16px 8px;scrollbar-width:none}.cats button{flex:none;border:1.5px solid var(--line);background:none}.cats button[aria-pressed=true]{background:var(--gold);color:var(--navy);border-color:var(--gold)}.cats small{margin-left:6px;font-weight:400}
-.judge>.chips{padding:0 0 10px}
+.more>span{color:var(--dim)}
 /* bracket: every size is a multiple of --u so the whole picture scales */
 .hint{display:flex;align-items:center;gap:10px;color:var(--dim);font-size:14px}.hint span{flex:1}
 .tree{overflow-x:auto;width:100vw;margin:10px 0 10px calc(50% - 50vw);padding:4px 12px}.map{position:relative;margin:0 auto}.map>svg{position:absolute;inset:0;width:100%;height:100%}

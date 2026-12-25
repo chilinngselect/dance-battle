@@ -29,32 +29,20 @@
 
   const roundName = n => n === 1 ? '決賽' : n === 2 ? '4強' : n * 2 + '強';
 
-  // entrant: undefined = not known yet, null = empty slot (bye)
+  // entrant: undefined = not known yet, null = empty slot (bye). The organiser records each winner in room.w.
   function bracket(room) {
     if (!room?.br?.size) return null;
-    const js = judges(room), rounds = [];
+    const rounds = [];
     let entrants = Array.from({ length: room.br.size }, (_, i) => room.br.slots?.['s' + i] ?? null);
     for (let r = 0; entrants.length > 1; r++) {
       const count = entrants.length / 2, matches = [];
       for (let i = 0; i < count; i++) {
-        const id = `m${r}_${i}`, a = entrants[2 * i], b = entrants[2 * i + 1];
-        const m = { id, r, i, a, b, title: roundName(count) + (count > 1 ? ` 第${i + 1}場` : ''), winner: undefined, state: 'wait', extra: 0 };
+        const id = `m${r}_${i}`, a = entrants[2 * i], b = entrants[2 * i + 1], w = room.w?.[id];
+        const m = { id, r, i, a, b, title: roundName(count) + (count > 1 ? ` 第${i + 1}場` : ''), winner: undefined, state: 'wait' };
         if (a !== undefined && b !== undefined) {
           if (a === null || b === null) { m.winner = a ?? b; m.state = 'bye'; }
-          else {
-            const first = room.rst?.[id] || 0;
-            let k = first;
-            for (;; k++) {
-              const v = room.v?.[id]?.['r' + k] || {};
-              m.votes = {};
-              js.forEach(j => { if (v[j.id] === a || v[j.id] === b) m.votes[j.id] = v[j.id]; });
-              const all = Object.values(m.votes);
-              m.va = all.filter(x => x === a).length; m.vb = all.length - m.va;
-              if (!js.length || all.length < js.length) { m.state = 'open'; break; }
-              if (m.va !== m.vb) { m.winner = m.va > m.vb ? a : b; m.state = 'done'; break; }
-            }
-            m.k = k; m.extra = k - first;
-          }
+          else if (w === a || w === b) { m.winner = w; m.state = 'done'; }
+          else m.state = 'open';
         }
         matches.push(m);
       }
@@ -62,21 +50,13 @@
       entrants = matches.map(m => m.winner);
     }
     const all = rounds.flatMap(r => r.matches);
-    const current = all.find(m => m.state === 'open') || null;
-    const done = all.filter(m => m.state === 'done');
-    return { rounds, all, current, last: done[done.length - 1] || null, champion: entrants[0] };
+    return { rounds, all, current: all.find(m => m.state === 'open') || null, champion: entrants[0] };
   }
 
-  // Replaying a match also restarts every later match it feeds, so no old vote can count again.
-  function resetPaths(room, id) {
-    const b = bracket(room), out = {};
-    let m = b.all.find(x => x.id === id);
-    while (m) {
-      const used = Object.keys(room.v?.[m.id] || {}).map(num);
-      out['rst/' + m.id] = Math.max(room.rst?.[m.id] || 0, m.k ?? 0, ...used) + 1;
-      const next = `m${m.r + 1}_${m.i >> 1}`;
-      m = b.all.find(x => x.id === next);
-    }
+  // Undoing a result also clears every later match it feeds.
+  function undoPaths(room, id) {
+    const out = {}; let [, r, i] = id.match(/^m(\d+)_(\d+)$/).map(Number);
+    for (let left = room.br.size / 2 ** (r + 1); left >= 1; left /= 2, r++, i >>= 1) out[`w/m${r}_${i}`] = null;
     return out;
   }
 
@@ -125,6 +105,6 @@
     return o;
   }
 
-  const api = { seedOrder, judges, players, ranking, cut, bracket, resetPaths, parsePlayers, setPath, queue, roundName };
+  const api = { seedOrder, judges, players, ranking, cut, bracket, undoPaths, parsePlayers, setPath, queue, roundName };
   if (typeof module !== 'undefined') module.exports = api; else root.L = api;
 })(this);

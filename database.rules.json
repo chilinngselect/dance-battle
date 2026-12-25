@@ -1,0 +1,1 @@
+{"rules":{"rooms":{"$room":{".read":"$room.length >= 20",".write":"$room.length >= 20","s":{"$j":{"$p":{".validate":"newData.isNumber() && newData.val() >= 0 && newData.val() <= 100"}}}}}}}

@@ -4,7 +4,7 @@ const L = require('../logic.js');
 const mk = (nJ, scores) => ({ cfg: { judges: Object.fromEntries(Array.from({ length: nJ }, (_, i) => ['j' + (i + 1), 'J' + (i + 1)])) },
   p: Object.fromEntries(scores.map((_, i) => ['p' + (i + 1), { no: i + 1, name: 'N' + (i + 1) }])),
   s: Object.fromEntries(Array.from({ length: nJ }, (_, j) => ['j' + (j + 1), Object.fromEntries(scores.map((r, i) => ['p' + (i + 1), r[j]]).filter(x => x[1] !== undefined))])) });
-const vote = (room, m, k, arr) => { room.v ??= {}; room.v[m] ??= {}; room.v[m]['r' + k] = Object.fromEntries(arr.map((p, i) => ['j' + (i + 1), p]).filter(x => x[1])); };
+const full = (room, size) => { room.br = { size, slots: Object.fromEntries(Array.from({ length: size }, (_, i) => ['s' + i, 'p' + (i + 1)])) }; room.w = {}; return room; };
 
 test('totals add up without float noise, rank high to low, ties share a rank', () => {
   const r = L.ranking(mk(3, [[8, 7.5, 9], [0.1, 0.2, 0], [9, 7.5, 8], [10, 10, 10]]));
@@ -26,23 +26,20 @@ test('cut line: clean, tied across, and everyone through', () => {
   assert.equal(L.cut(rows([9, 8]), 8).sure.length, 2);
 });
 for (const size of [8, 16]) test(`bracket of ${size} plays through to a champion`, () => {
-  const room = mk(3, Array(size).fill([1, 1, 1])); room.br = { size, slots: Object.fromEntries(Array.from({ length: size }, (_, i) => ['s' + i, 'p' + (i + 1)])) };
-  let n = 0, b; while ((b = L.bracket(room)).current) { const m = b.current; vote(room, m.id, m.k, [m.b, m.a, m.b]); n++; }
+  const room = full(mk(3, Array(size).fill([1, 1, 1])), size);
+  let n = 0, b; while ((b = L.bracket(room)).current) { room.w[b.current.id] = b.current.b; n++; }
   assert.equal(n, size - 1); assert.equal(b.champion, 'p' + size); assert.equal(b.rounds.at(-1).name, '決賽'); assert.equal(b.rounds[0].name, size + '強');
 });
-test('even split goes to an extra round; partial votes never decide', () => {
-  const room = mk(2, Array(8).fill([1, 1])); room.br = { size: 8, slots: Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['s' + i, 'p' + (i + 1)])) };
-  vote(room, 'm0_0', 0, ['p1']); assert.equal(L.bracket(room).current.id, 'm0_0');
-  vote(room, 'm0_0', 0, ['p1', 'p2']); let c = L.bracket(room).current; assert.deepEqual([c.id, c.k, c.extra], ['m0_0', 1, 1]);
-  vote(room, 'm0_0', 1, ['p2', 'p2']); assert.equal(L.bracket(room).current.id, 'm0_1');
+test('matches can be recorded in any order, and a stray winner is ignored', () => {
+  const room = full(mk(1, Array(8).fill([1])), 8); room.w = { m0_3: 'p7', m0_0: 'p5' };
+  const b = L.bracket(room); assert.equal(b.all.find(m => m.id === 'm0_3').winner, 'p7'); assert.equal(b.current.id, 'm0_0');
 });
-test('replay restarts the match and later ones; old votes stay dead', () => {
-  const room = mk(1, Array(8).fill([1])); room.br = { size: 8, slots: Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['s' + i, 'p' + (i + 1)])) };
-  let b; while ((b = L.bracket(room)).current) vote(room, b.current.id, b.current.k, [b.current.a]);
-  let r = room; for (const [p, v] of Object.entries(L.resetPaths(room, 'm0_1'))) r = L.setPath(r, p, v);
-  b = L.bracket(r); assert.equal(b.current.id, 'm0_1'); assert.equal(b.champion, undefined);
-  assert.equal(b.all.find(m => m.id === 'm0_0').state, 'done'); assert.equal(b.all.find(m => m.id === 'm1_1').state, 'done');
-  vote(r, 'm0_1', b.current.k, ['p4']); b = L.bracket(r); assert.equal(b.current.id, 'm1_0'); assert.deepEqual(b.current.votes, {});
+test('undoing a result clears the later matches it feeds and nothing else', () => {
+  let room = full(mk(1, Array(8).fill([1])), 8), b; while ((b = L.bracket(room)).current) room.w[b.current.id] = b.current.a;
+  assert.deepEqual(L.undoPaths(room, 'm0_1'), { 'w/m0_1': null, 'w/m1_0': null, 'w/m2_0': null });
+  assert.deepEqual(L.undoPaths(room, 'm2_0'), { 'w/m2_0': null });
+  for (const [p, v] of Object.entries(L.undoPaths(room, 'm0_1'))) room = L.setPath(room, p, v);
+  b = L.bracket(room); assert.equal(b.current.id, 'm0_1'); assert.equal(b.champion, undefined); assert.equal(b.all.find(m => m.id === 'm1_1').state, 'done');
 });
 test('empty slots are byes, even two together', () => {
   const room = mk(1, Array(8).fill([1])); room.br = { size: 8, slots: { s0: 'p1', s2: 'p2', s3: 'p3', s6: 'p4' } };

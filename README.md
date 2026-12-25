@@ -12,7 +12,7 @@ Live scoring for dance competitions in Hong Kong and Taiwan, from 海選 to 冠�
 - **Frontend:** this repository, a static site on GitHub Pages.
 - **Backend:** a Firebase Realtime Database, which holds the scores and pushes changes to every phone. Its access rules are in `database.rules.json`. The setup steps are on the start page.
 
-Put the database address in `config.js` once and the start page stops asking for it. Until then, the organiser pastes it when creating an event.
+The database address is in `config.js`. To run your own copy, put your own address there. If it is empty, the organiser pastes one when creating an event.
 
 Anyone holding an event's link can read and change that event, so only send a judge their own link.
 
